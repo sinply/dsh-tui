@@ -6746,10 +6746,13 @@ describe('terminal mounting', () => {
     const exit = vi.fn()
     mountTui(ctx, { sessionId: 'main-session', theme: { color: false } }, { terminal, exit })
 
-    ctx.emit('agent-loop/config-start-failed', SessionId('other-session'), new Error('other failed'))
+    ctx.emit('agent-loop/config-start-failed', { sessionId: SessionId('other-session'), error: new Error('other failed') })
     expect(terminal.output).toBe('')
     expect(exit).not.toHaveBeenCalled()
-    ctx.emit('agent-loop/config-start-failed', SessionId('main-session'), new Error('resume \u001b]2;failure-controlled\u0007'))
+    ctx.emit('agent-loop/config-start-failed', {
+      sessionId: SessionId('main-session'),
+      error: new Error('resume \u001b]2;failure-controlled\u0007'),
+    })
     expect(terminal.output).toBe('ui-tui: session "main-session" failed to start: resume \\x1b]2;failure-controlled\\x07\n')
     expect(exit).toHaveBeenCalledWith(1)
 
@@ -6777,8 +6780,9 @@ describe('terminal mounting', () => {
     const exit = vi.fn()
 
     mountTui(ctx, { sessionId: 'main-session', theme: { color: false } }, { terminal, exit })
-    ctx.emit('agent-loop/config-start-failed', SessionId('main-session'), {
-      toString(): string { throw new Error('coercion failed') },
+    ctx.emit('agent-loop/config-start-failed', {
+      sessionId: SessionId('main-session'),
+      error: { toString(): string { throw new Error('coercion failed') } },
     })
 
     expect(terminal.started).toBe(0)
@@ -6802,6 +6806,7 @@ describe('terminal mounting', () => {
     session.append('step/start', { turn: 1, step: 1 })
     await ctx.agents.register({
       id: session.id, options: {}, session, status: 'running', acceptsNextStep: true, ctx,
+      model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })
     const terminal = new FakeTerminal()
@@ -6829,6 +6834,8 @@ describe('terminal mounting', () => {
   it('throws when createTuiChat is called without the configured agent', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
     await ctx.plugin(UserQuestionService)
@@ -6840,7 +6847,7 @@ describe('terminal mounting', () => {
   })
 
   it('prints every palette role through /palette, each painted by the code it reports', async () => {
-    const result = await setup({ config: { theme: { color: true } } })
+    const result = await setup({ config: { theme: { color: true, vscode: false } } })
     const before = result.terminal.output.length
     result.terminal.send('/palette')
     result.terminal.send('\r')
@@ -6875,7 +6882,7 @@ describe('terminal mounting', () => {
   })
 
   it('detects a light terminal color scheme and switches the scheme-dependent code role', async () => {
-    const result = await setup({ config: { theme: { color: true } } })
+    const result = await setup({ config: { theme: { color: true, vscode: false } } })
     // `dim` is scheme-independent (SGR 2 over the default foreground), so the
     // startup render carries it on both schemes; `code` is the role that varies.
     expect(result.terminal.output).toContain('\x1b[2;39mdeepseek-v4-flash')
@@ -6916,7 +6923,7 @@ describe('terminal mounting', () => {
     // Anchor cwd under $HOME so the prompt renders the `~/` abbreviation
     // deterministically; process.cwd() is not guaranteed under $HOME in CI.
     const result = await createTuiTestHarness(terminal, vi.fn(), {
-      config: { theme: { color: true } },
+      config: { theme: { color: true, vscode: false } },
       cwd: join(homedir(), 'projects', 'dsh-tui'),
     })
     await tick()
