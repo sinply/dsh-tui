@@ -1662,7 +1662,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     await tick()
 
     result.agent.status = 'running'
-    agentEvents(result.ctx, result.agent).emit('agent/status', 'running')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'running' })
     now = 8_000
     result.session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: '   ' }], source: { kind: 'user' },
@@ -1759,7 +1759,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     expect(result.terminal.output).toContain('answer after clear')
 
     result.agent.status = 'idle'
-    agentEvents(result.ctx, result.agent).emit('agent/status', 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     await tick()
     expect(result.terminal.output).toContain('↑1.8k ↓50')
     expect(result.terminal.output).toContain('deepseek-v4-flash')
@@ -2040,10 +2040,10 @@ describe('pi-tui chat lifecycle and transcript', () => {
 
     // The turn ending resets the badge, so the next running turn starts clean.
     result.agent.status = 'idle'
-    result.ctx.emit('agent/status', result.agent, 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     result.agent.status = 'running'
     result.terminal.output = ''
-    result.ctx.emit('agent/status', result.agent, 'running')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'running' })
     await tick()
     expect(result.terminal.output).not.toContain('│')
     expect(result.terminal.output).not.toContain('queued')
@@ -2175,7 +2175,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
       })
       result.agent.status = 'running'
       result.terminal.output = ''
-      result.ctx.emit('agent/status', result.agent, 'running')
+      agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'running' })
       await tick()
       expect(result.terminal.output).not.toContain('Model wait')
       expect(result.terminal.output).toContain('press enter to steer and esc to cancel')
@@ -2234,7 +2234,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     // fade-out timer emits intermediate frames, so read the terminal's final
     // rendered prompt row rather than the accumulated stream.
     result.agent.status = 'idle'
-    result.ctx.emit('agent/status', result.agent, 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     clock = 2_000
     await new Promise(resolve => setTimeout(resolve, 150))
     await tick()
@@ -2323,7 +2323,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     result.session.append('compact/start', { turn: null })
     clock = 1_000
     result.terminal.output = ''
-    result.ctx.emit('agent/status', result.agent, 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     result.terminal.resize(result.terminal.columns + 1)
     await tick()
 
@@ -2482,7 +2482,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
 
     // End the turn: the last glyph fades out over 300 ms rather than vanishing.
     result.agent.status = 'idle'
-    result.ctx.emit('agent/status', result.agent, 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     await tick()
     // Just after the end the glyph still paints a gray, not `>`.
     expect(result.terminal.output).toMatch(/\x1b\[38;2;\d+;\d+;\d+m●/u)
@@ -2868,7 +2868,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
       text: 'Current instructions \u001B]2;prompt-unsafe\u0007',
     })
     result.agent.status = 'running'
-    agentEvents(result.ctx, result.agent).emit('agent/status', 'running')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'running' })
     result.terminal.send('/status')
     result.terminal.send('\r')
     await vi.waitFor(() => {
@@ -3042,7 +3042,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     result.terminal.send('\r')
 
     result.agent.status = 'running'
-    result.ctx.emit('agent/status', result.agent, 'running')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'running' })
     result.terminal.send('steer it')
     result.terminal.send('\r')
     expect(result.agent.steered).toEqual([[{ type: 'text', text: 'steer it' }]])
@@ -4018,7 +4018,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     await tick()
     expect(result.agent.cancelled).not.toContain('cancelled from terminal')
     result.agent.status = 'idle'
-    result.ctx.emit('agent/status', result.agent, 'idle')
+    agentEvents(result.ctx, result.agent).emit('agent/status', { status: 'idle' })
     await tick()
     expect(result.terminal.output).toContain('b1 max  ')
     expect(result.terminal.output).toContain('25% context')
@@ -4421,10 +4421,10 @@ describe('pi-tui chat lifecycle and transcript', () => {
     const unrelatedAgent = { ...events.agent, id: unrelatedSession.id, session: unrelatedSession }
     unrelatedSession.append('turn/start', { turn: 1, trigger: { kind: 'message', source: { kind: 'user' } } })
     unrelatedSession.append('todo/write', { todos: [{ content: 'hidden', status: 'pending' }] })
-    agentEvents(events.ctx, unrelatedAgent).emit('agent/status', 'running')
-    agentEvents(events.ctx, unrelatedAgent).emit('agent/error', 1, 1, new Error('hidden error'))
-    agentEvents(events.ctx, unrelatedAgent).emit('agent/disposed')
-    agentEvents(events.ctx, events.agent).emit('agent/error', 1, 1, new Error('live failure'))
+    agentEvents(events.ctx, unrelatedAgent).emit('agent/status', { status: 'running' })
+    agentEvents(events.ctx, unrelatedAgent).emit('agent/error', { turn: 1, step: 1, error: new Error('hidden error') })
+    agentEvents(events.ctx, unrelatedAgent).emit('agent/disposed', {})
+    agentEvents(events.ctx, events.agent).emit('agent/error', { turn: 1, step: 1, error: new Error('live failure') })
     events.session.append('step/end', { turn: 1, step: 1 })
     events.session.append('turn/end', { turn: 1, reason: { kind: 'error', step: 1, message: 'live failure' } })
     events.session.append('turn/start', { turn: 2, trigger: { kind: 'message', source: { kind: 'user' } } })
@@ -4445,7 +4445,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     events.session.append('turn/start', { turn: 9, trigger: { kind: 'message', source: { kind: 'user' } } })
     // Merge-extensible reason kind unknown to the TUI still names the stop.
     events.session.append('turn/end', { turn: 9, reason: { kind: 'plugin-policy' } as never })
-    agentEvents(events.ctx, events.agent).emit('agent/disposed')
+    agentEvents(events.ctx, events.agent).emit('agent/disposed', {})
     await tick()
     expect(events.terminal.output).toContain('live failure')
     expect(events.terminal.output).toContain('durable failure')
@@ -4465,7 +4465,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     // The agent leaves the registry (e.g. an agent-loop-only reload) while the
     // TUI stays mounted. A later send must report disposal, not drive the
     // detached zombie agent.
-    agentEvents(result.ctx, result.agent).emit('agent/disposed')
+    agentEvents(result.ctx, result.agent).emit('agent/disposed', {})
     await tick()
     expect(result.terminal.output).toContain('was disposed')
 
@@ -5527,7 +5527,7 @@ describe('tool cards and surface replay', () => {
         content: [{ ...originalResult, content: [{ type: 'text', text: 'pruned result copy' }] }] as [typeof originalResult],
       }),
     }, {
-      surfaceOp: { op: 'replace', start: toolResult.seq, end: toolResult.seq },
+      surfaceOp: { op: 'replace', startSeq: toolResult.seq, endSeq: toolResult.seq },
       sourceEventSeqs: [toolResult.seq],
     })
     const nodes = [...result.session.surface.nodes]
@@ -5535,7 +5535,7 @@ describe('tool cards and surface replay', () => {
       content: [{ type: 'text', text: '<context_checkpoint>model-only summary payload</context_checkpoint>' }],
       source: compactCheckpointSource(CompactionId('tui-spec-compaction')),
     }), {
-      surfaceOp: { op: 'replace', start: nodes[0] as number, end: nodes.at(-1) as number },
+      surfaceOp: { op: 'replace', startSeq: nodes[0] as number, endSeq: nodes.at(-1) as number },
       sourceEventSeqs: nodes,
     })
     // A regenerated assistant message replaces one node without summarizing
@@ -5551,13 +5551,13 @@ describe('tool cards and surface replay', () => {
           ...{ provider: 'mock', model: 'deepseek-v4-flash' },
         },
       }),
-    }, { surfaceOp: { op: 'replace', start: checkpoint.seq, end: checkpoint.seq }, sourceEventSeqs: [checkpoint.seq] })
+    }, { surfaceOp: { op: 'replace', startSeq: checkpoint.seq, endSeq: checkpoint.seq }, sourceEventSeqs: [checkpoint.seq] })
     // Only a checkpoint carrying the compaction seam's source marks a boundary:
     // another plugin replacing a node is model-only.
     result.session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'foreign plugin replacement copy' }],
       source: { kind: 'plugin', plugin: 'other' },
-    }), { surfaceOp: { op: 'replace', start: generic.seq, end: generic.seq }, sourceEventSeqs: [generic.seq] })
+    }), { surfaceOp: { op: 'replace', startSeq: generic.seq, endSeq: generic.seq }, sourceEventSeqs: [generic.seq] })
     await tick()
 
     result.terminal.resize(89)
@@ -5614,7 +5614,7 @@ describe('tool cards and surface replay', () => {
           content: [{ type: 'text', text: '<context_checkpoint>stored model-only payload</context_checkpoint>' }],
           source: compactCheckpointSource(CompactionId('tui-spec-compaction')),
         }), {
-          surfaceOp: { op: 'replace', start: nodes[0] as number, end: nodes.at(-1) as number },
+          surfaceOp: { op: 'replace', startSeq: nodes[0] as number, endSeq: nodes.at(-1) as number },
           sourceEventSeqs: nodes,
         })
       },
