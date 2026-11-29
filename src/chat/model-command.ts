@@ -7,7 +7,7 @@
  * @module dsh-tui/chat/model-command
  */
 
-import type { ModelSelection, ModelSelectionRef } from '@deepseek-ai/dsh-agent'
+import type { Model, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { errorChain, LlmError, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { TuiOverlaySession } from '../extension/types.ts'
 import { displayText } from '../components/text.ts'
@@ -23,8 +23,8 @@ import type { ChannelNotice, ChatChannelDeps } from './channel.ts'
 
 /** Collaborators the model controller needs from the chat channel. */
 export interface ModelControllerDeps extends ChatChannelDeps, ChannelNotice {
-  /** Shared selected-target handle owned by the channel. */
-  readonly target: ModelSelectionRef
+  /** Agent-owned model selection handle shared with the channel. */
+  readonly target: Model
 }
 
 /** Model-selection controller for one chat channel. */
@@ -94,29 +94,30 @@ export function createModelController(deps: ModelControllerDeps): ModelControlle
   // detachListeners() through detach(), matching the sibling listeners.
   const disposeAdapterListener = ctx.on('llm/adapters-updated', () => {
     if (deps.isDisposed() || !awaitingAdapter) return
-    resolveContextWindow(target.current)
+    resolveContextWindow(target.current())
   })
-  resolveContextWindow(target.current)
+  resolveContextWindow(target.current())
 
   const selectModel = (
     selected: ModelChoice,
     explicitReasoning?: { effort: ReasoningEffortId | undefined },
   ): void => {
-    const sameRoute = target.current?.provider === selected.provider && target.current.model === selected.model
+    const current = target.current()
+    const sameRoute = current?.provider === selected.provider && current.model === selected.model
     const reasoningEffort = explicitReasoning === undefined
-      ? (sameRoute ? target.current?.reasoningEffort ?? selected.reasoning?.defaultEffort : selected.reasoning?.defaultEffort)
+      ? (sameRoute ? current?.reasoningEffort ?? selected.reasoning?.defaultEffort : selected.reasoning?.defaultEffort)
       : explicitReasoning.effort
-    if (sameRoute && target.current?.reasoningEffort === reasoningEffort) {
+    if (sameRoute && current?.reasoningEffort === reasoningEffort) {
       const reasoning = targetReasoningLabel(selected, reasoningEffort)
       deps.appendNotice(`Model is already ${targetLabel(selected)}${reasoning === undefined ? '' : ` with reasoning effort ${displayText(reasoning)}`}.`)
       return
     }
-    target.current = {
+    target.select({
       provider: selected.provider,
       model: selected.model,
       ...reasoningEffort === undefined ? {} : { reasoningEffort },
-    }
-    resolveContextWindow(target.current)
+    })
+    resolveContextWindow(target.current())
     const reasoning = targetReasoningLabel(selected, reasoningEffort)
     deps.appendNotice([
       `Model selected: ${targetLabel(selected)}.`,
@@ -126,7 +127,8 @@ export function createModelController(deps: ModelControllerDeps): ModelControlle
   }
 
   const showModelSelector = (choices: readonly ModelChoice[]): void => {
-    const current = target.current === undefined ? 'unset' : targetLabel(target.current)
+    const selected = target.current()
+    const current = selected === undefined ? 'unset' : targetLabel(selected)
     if (choices.length === 0) {
       deps.appendNotice(`Current model: ${current}\nNo models are advertised by registered providers.`, 'warning')
       return
@@ -135,7 +137,7 @@ export function createModelController(deps: ModelControllerDeps): ModelControlle
     const session = overlayManager.open({
       create: () => new ModelDialog(
         choices,
-        target.current,
+        selected,
         resolved.maxModelOptions,
         palette,
         (selection: ModelDialogSelection) => {
@@ -159,7 +161,7 @@ export function createModelController(deps: ModelControllerDeps): ModelControlle
   }
 
   const handleModelCommand = async (raw: string): Promise<void> => {
-    const choices = await readModelChoices(ctx, target.current)
+    const choices = await readModelChoices(ctx, target.current())
     if (deps.isDisposed()) return
     const argument = raw.trim()
     if (argument === '') {

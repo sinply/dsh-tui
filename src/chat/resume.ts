@@ -106,10 +106,13 @@ export function createResumeController(deps: ResumeControllerDeps): ResumeContro
   const lastActivityAt = async (record: SessionRecord): Promise<number | undefined> => {
     const live = ctx.sessions.get(record.header.id)
     if (live !== undefined) return live.snapshotEvents().at(-1)?.time
-    const location = ctx.get('sessionPersistence')?.locate(record.header)
-    if (location === undefined) return undefined
+    const persistence = ctx.get('sessionPersistence')
+    if (persistence === undefined) return undefined
     try {
-      return (await stat(location.path)).mtimeMs
+      const snapshot = await persistence.stat(record.header.id)
+      const path = snapshot?.location?.path
+      if (path === undefined) return undefined
+      return (await stat(path)).mtimeMs
     } catch {
       // Only a just-deleted or never-materialized artifact fails stat; the row falls back to created-at.
       return undefined

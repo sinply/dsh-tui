@@ -5,7 +5,7 @@
  * @module dsh-tui/config
  */
 
-import z from 'schemastery'
+import z from '@deepseek-ai/schemastery'
 import {
   DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES,
   DEFAULT_FILE_SEARCH_MAX_ENTRIES,
@@ -95,7 +95,7 @@ const DEFAULT_LEFT_PROMPT = '${cwd}${git/worktree}${model}${token_meter/cache_hi
 const DEFAULT_RIGHT_PROMPT = '${queued}'
 const DEFAULT_INPUT_PROMPT = '${symbol} ${indicator}'
 const DEFAULT_INPUT_PLACEHOLDER = 'press enter to steer and esc to cancel'
-const TuiThemeConfigSchema: z<TuiThemeConfig> = z.object({
+const TuiThemeConfigSchema = z.object({
   color: colorSchema,
   truecolor: truecolorSchema,
   vscode: vscodeSchema,
@@ -128,7 +128,7 @@ const tuiConfigSchemaFields = {
 }
 
 /** Schemastery schema for presentation settings embedded by app bundles. */
-export const TuiConfigSchema: z<TuiConfig> = z.object(tuiConfigSchemaFields)
+export const TuiConfigSchema = z.object(tuiConfigSchemaFields)
 
 /** Serializable plugin configuration. */
 export interface Config extends TuiConfig {
@@ -146,7 +146,7 @@ export interface Config extends TuiConfig {
 }
 
 /** Schemastery schema for the full plugin configuration. */
-export const Config: z<Config> = z.object({
+export const Config = z.object({
   welcome: z.string(),
   sessionId: z.string().default('main'),
   initialSkill: z.string(),

@@ -20,13 +20,13 @@ import {
   type SlashCommand,
   type TerminalColorScheme,
 } from '@earendil-works/pi-tui'
-import { Service, type Context, type Fiber, type FiberState } from '@deepseek-ai/cordis'
+import { Context, Service, type Fiber } from '@deepseek-ai/cordis'
 import {
   assembleContextFor,
   installModelSelection,
   type Agent,
   type AgentStatus,
-  type ModelSelectionRef,
+  type Model,
 } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-loop'
 import type {} from '@deepseek-ai/dsh-token-meter'
@@ -107,7 +107,6 @@ import {
   formatDiagnosticCount,
   formatDiagnosticNumber,
   formatDiagnosticTime,
-  initialTarget,
   StatusCardComponent,
   PromptContextComponent,
   targetLabel,
@@ -171,9 +170,6 @@ export type {
   TuiTheme,
   TuiViewport,
 } from './extension/types.ts'
-
-/** First terminal Cordis state: FAILED, DISPOSED, and UNLOADING are unusable. */
-const FIBER_FAILED = 3 as FiberState.FAILED
 
 /** Latest activity timestamp across a session's logged events. */
 function lastSessionActivityTime(events: readonly SessionEvent[]): number | undefined {
@@ -402,7 +398,7 @@ export function createTuiChat(
   const commandControllers = new Set<AbortController>()
   const referenceControllers = new Set<AbortController>()
   let tuiServiceFiber: Fiber | undefined
-  const target: ModelSelectionRef = { current: initialTarget(agent), assembled: undefined }
+  const target: Model = agent.model
   // `updatePromptValues` (defined below) closes over the model controller, but
   // the controller needs `appendNotice`/`overlayManager`, defined after that
   // closure. Declare here, assign once after those exist, and defer the first
@@ -445,7 +441,8 @@ export function createTuiChat(
     gitValue.set(branch === undefined ? undefined : palette.dim(` (${displayText(branch)})`))
     const rate = cacheHitRate(tokens)
     const usage = `↑${formatTokens(tokens.input)} ↓${formatTokens(tokens.output)}`
-    modelValue.set(`  ${palette.dim(displayText(target.current === undefined ? 'model unset' : compactTargetLabel(target.current)))}`)
+    const selectedModel = target.current()
+    modelValue.set(`  ${palette.dim(displayText(selectedModel === undefined ? 'model unset' : compactTargetLabel(selectedModel)))}`)
     tokenValue.set(`  ${palette.dim(rate === undefined ? usage : `${usage}  cache ${rate}%`)}`)
     const contextWindow = modelController.contextWindow()
     contextValue.set(contextWindow === undefined ? undefined : `  ${palette.dim(
@@ -597,7 +594,7 @@ export function createTuiChat(
     },
   })
 
-  const disposeTargetListeners = installModelSelection(agent.ctx, target)
+  const disposeTargetListeners = installModelSelection(agent.ctx)
 
   modelController = createModelController({
     ctx,
@@ -846,14 +843,6 @@ export function createTuiChat(
       case 'step/start':
         startAssistantStep(event.data)
         break
-      case 'assistant/chunk':
-        if (options.renderChunks && streaming !== undefined) {
-          streaming.update(event.data.chunk)
-          // The first streamed text/reasoning may make this step the turn's
-          // hidden-mode header owner (or a continuation with a visible body).
-          applyTurnFolding(streaming.position.turn)
-        }
-        break
       case 'assistant/message':
         completedStreaming = undefined
         // A settled component stays attached but never absorbs a later message
@@ -1019,10 +1008,10 @@ export function createTuiChat(
     overlayManager,
     // Optional and independently mounted. Cordis transiently leaves this sibling
     // non-ACTIVE during command callbacks, so the non-strict read is intentional;
-    // terminal fiber states still exclude failed, closing, and closed providers.
+    // a provider whose availability check fails is still excluded.
     sessionQuery: () => {
       const implementation = ctx.reflect._getImpl('sessionQuery', false)
-      if (implementation === undefined || implementation.fiber.state >= FIBER_FAILED) return undefined
+      if (implementation === undefined || implementation.check?.() === false) return undefined
       return ctx.get('sessionQuery', false)
     },
     ui,
@@ -1237,12 +1226,13 @@ export function createTuiChat(
     const turns = events.filter(event => event.type === 'turn/start').length
     const steps = events.filter(event => event.type === 'step/start').length
     const toolCalls = events.filter(event => event.type === 'tool/call').length
-    const model = target.current === undefined ? 'unset' : displayText(targetLabel(target.current))
-    const effort = target.current === undefined
+    const selection = target.current()
+    const model = selection === undefined ? 'unset' : displayText(targetLabel(selection))
+    const effort = selection === undefined
       ? 'unset'
-      : target.current.reasoningEffort === undefined
+      : selection.reasoningEffort === undefined
         ? 'default'
-        : displayText(target.current.reasoningEffort)
+        : displayText(selection.reasoningEffort)
     const groups: readonly (readonly StatusCardRow[])[] = [
       [
         ['Session', displayText(agent.session.id)],
@@ -1685,6 +1675,17 @@ export function createTuiChat(
     if (status !== 'running') pendingSteering.clear()
     setStatus(status)
   })
+  // Live assistant chunks publish on their own process-local event; the session
+  // log stores the timed stream inside the settled message instead of as
+  // per-chunk events. Only this agent's stream drives the streaming card.
+  const disposeAssistantStream = ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => {
+    if (subject !== agent || frame.type !== 'chunk' || streaming === undefined) return
+    streaming.update(frame.chunk)
+    // The first streamed text/reasoning may make this step the turn's
+    // hidden-mode header owner (or a continuation with a visible body).
+    applyTurnFolding(streaming.position.turn)
+    requestRender()
+  })
   const disposeError = ctx.on('agent/error', ({ agent: subject, turn, step, error }) => {
     if (subject !== agent) return
     liveErrors.add(`${turn}:${step}`)
@@ -1719,6 +1720,7 @@ export function createTuiChat(
     disposeDequeued()
     disposeDiscarded()
     disposeStatus()
+    disposeAssistantStream()
     disposeError()
     disposeAgent()
     disposeSchemeListener()
@@ -1818,7 +1820,7 @@ export function createTuiChat(
 export function mountTui(ctx: Context, config: Config, runtime: TuiRuntime): void {
   const sessionId = SessionId(config.sessionId ?? 'main')
   const matchesConfiguredIdentity = (agent: Agent): boolean =>
-    agent.id === sessionId && ctx.agents.roots().includes(agent)
+    agent.id === sessionId && ctx.agents.list().includes(agent)
   let settled = false
 
   const stopWaiting = (): void => {
@@ -1842,9 +1844,15 @@ export function mountTui(ctx: Context, config: Config, runtime: TuiRuntime): voi
     runtime.exit(1)
   }
 
-  const disposeCreated = ctx.on('agent/created', ({ agent }) => start(agent))
-  const disposeFailure = ctx.on('agent-loop/config-start-failed', ({ sessionId, error }) => fail(sessionId, error))
-  const existing = ctx.agents.roots().find(agent => agent.id === sessionId)
+  const disposeCreated = ctx.on('agent/created', ({ agent }) => {
+    start(agent)
+    return undefined
+  })
+  const disposeFailure = ctx.on('agent-loop/config-start-failed', ({ sessionId, error }) => {
+    fail(sessionId, error)
+    return undefined
+  })
+  const existing = ctx.agents.list().find(agent => agent.id === sessionId)
   if (existing !== undefined) start(existing)
 }
 
@@ -1868,7 +1876,7 @@ export function disposeRootAndExit(
     exit(code)
   }
   const timeout = setTimeout(exitOnce, ROOT_DISPOSE_TIMEOUT_MS)
-  void ctx.root.fiber.dispose().then(
+  void ctx[Context.root].fiber.dispose().then(
     () => { clearTimeout(timeout); exitOnce() },
     () => { clearTimeout(timeout); exitOnce() },
   )

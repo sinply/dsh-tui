@@ -1,6 +1,6 @@
 {
   "name": "dsh-tui",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Interactive TUI terminal front door for DeepSeek Harness agents — an independently maintained package derived from official DeepSeek Harness history",
   "type": "module",
   "main": "lib/index.js",
@@ -9,10 +9,6 @@
     ".": {
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
-    },
-    "./invariant": {
-      "types": "./lib/types/invariant.d.ts",
-      "default": "./lib/invariant.js"
     },
     "./prompt": {
       "types": "./lib/types/prompt.d.ts",
@@ -24,7 +20,6 @@
   },
   "files": [
     "lib/index.js",
-    "lib/invariant.js",
     "lib/prompt.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -37,39 +32,42 @@
   ],
   "scripts": {
     "build": "tsc -b && tsdown --config tsdown.config.ts",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepack": "pnpm run build",
+    "prepublishOnly": "pnpm run typecheck"
   },
   "dependencies": {
     "@earendil-works/pi-tui": "0.80.7",
+    "@deepseek-ai/schemastery": "3.20.0-alpha.2",
     "diff": "^9.0.0",
-    "saxes": "6.0.0",
-    "schemastery": "^3.18.0"
+    "saxes": "6.0.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.0.0-rc.7",
-    "@deepseek-ai/dsh-agent": ">=0.0.1",
-    "@deepseek-ai/dsh-agent-loop": ">=0.0.1",
-    "@deepseek-ai/dsh-commands": ">=0.0.1",
-    "@deepseek-ai/dsh-compaction": ">=0.0.1",
-    "@deepseek-ai/dsh-goal": ">=0.0.1",
-    "@deepseek-ai/dsh-invariants": ">=0.0.1",
-    "@deepseek-ai/dsh-llm": ">=0.0.1",
-    "@deepseek-ai/dsh-llm-retry": ">=0.0.1",
-    "@deepseek-ai/dsh-session": ">=0.0.1",
-    "@deepseek-ai/dsh-session-persistence": ">=0.0.1",
-    "@deepseek-ai/dsh-session-projection": ">=0.0.1",
-    "@deepseek-ai/dsh-session-projection-cache": ">=0.0.1",
-    "@deepseek-ai/dsh-session-query": ">=0.0.1",
-    "@deepseek-ai/dsh-session-reference": ">=0.0.1",
-    "@deepseek-ai/dsh-session-title": ">=0.0.1",
-    "@deepseek-ai/dsh-skill": ">=0.0.1",
-    "@deepseek-ai/dsh-subprocess": ">=0.0.1",
-    "@deepseek-ai/dsh-system-prompt": ">=0.0.1",
-    "@deepseek-ai/dsh-token-meter": ">=0.0.1",
-    "@deepseek-ai/dsh-tool-todo": ">=0.0.1",
-    "@deepseek-ai/dsh-tools": ">=0.0.1",
-    "@deepseek-ai/dsh-user-questions": ">=0.0.1",
-    "@deepseek-ai/dsh-util-values": ">=0.0.1"
+    "@deepseek-ai/cordis": "^4.2.0-0",
+    "@deepseek-ai/dsh-agent": "^0.2.3-0",
+    "@deepseek-ai/dsh-agent-loop": "^0.2.3-0",
+    "@deepseek-ai/dsh-commands": "^0.2.3-0",
+    "@deepseek-ai/dsh-compaction": "^0.2.3-0",
+    "@deepseek-ai/dsh-goal": "^0.2.3-0",
+    "@deepseek-ai/dsh-llm": "^0.2.3-0",
+    "@deepseek-ai/dsh-llm-retry": "^0.2.3-0",
+    "@deepseek-ai/dsh-session": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-persistence": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-projection": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-projection-cache": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-query": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-reference": "^0.2.3-0",
+    "@deepseek-ai/dsh-session-title": "^0.2.3-0",
+    "@deepseek-ai/dsh-skill": "^0.2.3-0",
+    "@deepseek-ai/dsh-subprocess": "^0.2.3-0",
+    "@deepseek-ai/dsh-system-prompt": "^0.2.3-0",
+    "@deepseek-ai/dsh-token-meter": "^0.2.3-0",
+    "@deepseek-ai/dsh-tool-todo": "^0.2.3-0",
+    "@deepseek-ai/dsh-tools": "^0.2.3-0",
+    "@deepseek-ai/dsh-user-questions": "^0.2.3-0",
+    "@deepseek-ai/dsh-util-values": "^0.2.3-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-session-persistence": {
@@ -91,8 +89,38 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^22.20.1",
-    "tsdown": "^0.22.14",
-    "typescript": "^6.0.3"
-  }
+    "@deepseek-ai/cordis-plugin-loader": "1.2.0-alpha.2",
+    "@types/node": "^26.6.11",
+    "@xterm/headless": "^6.0.0",
+    "tsdown": "^0.23.7",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.21.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sinply/dsh-tui.git"
+  },
+  "homepage": "https://github.com/sinply/dsh-tui#readme",
+  "bugs": {
+    "url": "https://github.com/sinply/dsh-tui/issues"
+  },
+  "author": "sinply",
+  "license": "BSD-3-Clause",
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "tui",
+    "terminal-ui",
+    "agent",
+    "cli",
+    "cordis"
+  ]
 }

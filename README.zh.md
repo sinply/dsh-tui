@@ -1,4 +1,4 @@
-﻿# dsh-tui
+# dsh-tui
 
 **语言：** 简体中文 · [English](README.md)
 
@@ -28,7 +28,7 @@ TUI 呈现完整会话：对话记录、工具卡片、推理块与模型切换�
 
 ## 安装与使用
 
-本包随附构建产物 `lib/` 与 bundle 覆盖文件 `cordis.patch.yml`。
+本包随附 bundle 覆盖文件 `cordis.patch.yml`，并在打包时构建 `lib/` 产物。
 
 ### 作为 dsh profile bundle（推荐）
 
@@ -106,16 +106,50 @@ npm install dsh-tui-0.1.7.tgz
       inputPrompt: '${symbol} ${indicator}'
 ```
 
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `title` | `'DeepSeek Harness'` | UI 挂载期间的终端窗口标题 |
+| `showReasoning` | `true` | 渲染模型推理块 |
+| `maxToolOutputLines` | `6` | 折叠工具卡片保留的正文行数 |
+| `maxDiffEditLength` | `1000` | 推导精确行 diff 时探索的行数上限 |
+| `maxQuestionOptions` | `8` | 问答面板一次可见的选项数 |
+| `maxModelOptions` | `8` | 模型选择器一次可见的模型数 |
+| `maxResumeOptions` | `8` | 恢复选择器一次可见的会话数 |
+| `resumeScanConcurrency` | `4` | 单次恢复扫描的并发冷投影读取数 |
+| `questionDialogWidth` | `200` | 问答面板宽度（列），受终端宽度约束 |
+| `questionDialogMaxHeight` | `20` | 问答面板最大高度（行） |
+| `modelDialogWidth` | `76` | 模型选择器宽度（列） |
+| `modelDialogMaxHeight` | `20` | 模型选择器最大高度（行） |
+| `detailsDialogWidth` | `72` | 对话详情选择器宽度（列） |
+| `fileSearchMaxResults` | `20` | 单次 `@` 查询返回的候选数 |
+| `fileSearchMaxEntries` | `10000` | 单个 `@` 工作区索引保留的路径数 |
+| `fileSearchExcludedDirectories` | `['.git', 'node_modules']` | `@` 遍历时跳过的目录名 |
+| `showHardwareCursor` | `false` | 在编辑器 IME 标记处绘制硬件光标 |
+| `welcome` | 未设置 | 横幅副标题；缺省则无副标题 |
+| `sessionId` | `'main'` | 本终端驱动的 agent 会话身份 |
+| `initialSkill` | 未设置 | 作为会话首轮用户消息自动调用的技能名 |
+| `theme.color` | `true` | 颜色总开关；`false` 为纯文本 |
+| `theme.vscode` | `true` | VSCode Dark+ 风格 24 位调色板 |
+| `theme.truecolor` | 自动探测 | 24 位输出；未设置时按 `COLORTERM` 探测 |
+| `theme.leftPrompt` | `'${cwd}${git/worktree}${model}${token_meter/cache_hit_rate}${context}'` | 编辑器上方左对齐模板 |
+| `theme.rightPrompt` | `'${queued}'` | 编辑器上方右对齐模板 |
+| `theme.inputPrompt` | `'${symbol} ${indicator}'` | 编辑器首行前缀模板 |
+| `theme.inputPlaceholder` | `'press enter to steer and esc to cancel'` | agent 运行时空编辑器的占位符 |
+
 ## 从源码构建
 
-用 pnpm 构建；产物输出到 `lib/`。
+需要 Node.js ≥ 22 与 pnpm 11。`lib/` 是构建产物，不纳入版本控制；`pnpm pack` 会通过 `prepack` 脚本重新构建它。
 
 ```bash
 pnpm install          # installs deps and the peer packages for typecheck
+pnpm run typecheck    # tsc -b --noEmit
 pnpm run build        # tsc (lib/types) + tsdown (lib/*.js)
+pnpm test             # vitest run
 ```
 
-`pnpm-workspace.yaml` 将 `@deepseek-ai/dsh-*` peer 包固定到精确版本 `0.1.2-rc.1`——npm 上只发布预发布版，裸 `>=0.0.1` 范围不匹配。
+`pnpm-workspace.yaml` 的 overrides 将 `@deepseek-ai/dsh-*` peer 包固定到 `0.2.3-alpha.3`，即类型检查所对标的基线。这些包在 npm 上只以预发布版发布，不含预发布比较符的版本范围无法匹配，因此工作区精确锁定构建验证过的版本。
+
+`.npmrc` 设置了 `shamefully-hoist=true`：tsdown 的 ESM 入口按 npm 式扁平路径解析依赖，pnpm 的隔离式链接不会在该位置暴露它们。
 
 ## 仓库结构
 
@@ -123,16 +157,16 @@ pnpm run build        # tsc (lib/types) + tsdown (lib/*.js)
 
 ```
 src/                     已迁移源码（当前 DeepSeek Harness API）
-lib/                     构建产物（随包提供，可即取即用）
+lib/                     构建产物（生成物，不纳入版本控制）
 cordis.patch.yml         dsh bundle patch（profile 层）
 legacy-launcher/         上游启动胶水（仅作参考，不参与构建）
-tests-pre-migration/     上游测试套件存档，尚未迁移（不参与构建）
+tests/                   vitest 套件：单元、组件与快照（直接对 `src/` 运行）
 .agents/skills/           项目级技能（供在本仓库内工作的 dsh 会话使用）
 ```
 
 ## 项目技能
 
-`dsh-tui/.agents/skills/` 下携带十个项目级技能，由 deepseek-harness 仓库自身的技能集（master @ `cd5ef81481`，2026）针对本项目改造而来——仅限仓库本地，不打进 npm 包。
+`.agents/skills/` 下携带十一个项目级技能，由 deepseek-harness 仓库自身的技能集（master @ `cd5ef81481`，2026）针对本项目改造而来——仅限仓库本地，不打进 npm 包。
 
 cwd 位于本仓库内的 dsh 会话会自动发现它们（项目 `agents/skills` 根），任务匹配描述时按需加载；其他项目中不可见。
 
@@ -162,10 +196,9 @@ cwd 位于本仓库内的 dsh 会话会自动发现它们（项目 `agents/skill
 - `@earendil-works/pi-tui` 上游补丁对应的 `frame`/`prompt` 编辑器选项与 `setPrompt`（已并入迁移后的 `HintEditor`）
 - 官方 DeepSeek 小鲸鱼启动横幅（由官方 24×24 图标光栅化）、VSCode 风格主题、对话分隔线
 - dsh API 基线随 0.1.2-rc.1 升级：user-questions 应答者挂到 `user-questions/request` waterfall、会话读取改用 `snapshotEvents()`/`deriveEventMessage`、标题冷读仍在查询引擎、todo 类型来自 `dsh-tool-todo`/`dsh-util-values`
+- dsh 基线升至 0.2.3-alpha.3：流式分片改由进程内 `agent/assistant-stream` 事件投递（持久化的 `assistant/message` 内嵌带时间戳的流记录，计时据此用 `expandAssistantStream()` 回放）；`ModelSelectionRef` 改为 agent 自有的 `Model`（`agent.model.current()`/`select()`）；`SessionPersistence.locate()` 改为 `stat().location`；`AgentRegistry.roots()` 改为 `list()`；`ctx.root` 改为 `ctx[Context.root]`；移除 `dsh-invariants` 伴生插件（该服务已不再发布）；schemastery 迁移到 DSH 作用域的 `@deepseek-ai/schemastery`
 
 ## 许可证
 
 BSD-3-Clause —— 见 [LICENSE](LICENSE)。原始源码派生自公开的 DeepSeek Harness 提交历史；本仓库为独立再打包，不具任何官方身份。
-
-
 

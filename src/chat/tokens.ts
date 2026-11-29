@@ -50,9 +50,7 @@ export function recordTokenUsage(totals: SessionTokenTotals, turn: number, step:
  * @param event - Session event; ignored when it carries no usage.
  */
 export function recordEventUsage(totals: SessionTokenTotals, event: SessionEvent): void {
-  if (event.type === 'assistant/chunk' && event.data.chunk.type === 'usage') {
-    recordTokenUsage(totals, event.data.turn, event.data.step, event.data.chunk.usage)
-  } else if (event.type === 'assistant/message' && event.data.usage !== undefined) {
+  if (event.type === 'assistant/message' && event.data.usage !== undefined) {
     recordTokenUsage(totals, event.data.turn, event.data.step, event.data.usage)
   }
 }

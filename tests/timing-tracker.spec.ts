@@ -1,15 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { AssistantStreamRecord } from '@deepseek-ai/dsh-llm'
 import { StepTimingTracker } from '../src/chat/timing.ts'
+
+/**
+ * The timed stream embedded in a settled attempt event. Reasoning starts at
+ * `thinkingAt`; the first text delta lands at `textAt`.
+ */
+function attemptStream(thinkingAt: number, textAt: number): AssistantStreamRecord[] {
+  return [
+    { type: 'chunk', time: thinkingAt, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } },
+    { type: 'text-chunks', time0: textAt, index: 1, dt: [], texts: ['hi'] },
+  ]
+}
 
 /** One completed two-phase step plus a tool call, in event-log order. */
 function stepEvents(turn: number, step: number, base: number, seq: number): SessionEvent[] {
   return [
-    { type: 'step/start', seq: seq, time: base, data: { turn, step } },
-    { type: 'assistant/chunk', seq: seq + 1, time: base + 100, data: { turn, step, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } } },
-    { type: 'assistant/chunk', seq: seq + 2, time: base + 300, data: { turn, step, chunk: { type: 'text-delta', index: 1, text: 'hi' } } },
-    { type: 'tool/call', seq: seq + 3, time: base + 450, data: { turn, step, callId: 'call-1', name: 'bash', arguments: '{}' } },
-    { type: 'step/end', seq: seq + 4, time: base + 700, data: { turn, step } },
+    { type: 'step/start', seq, time: base, data: { turn, step } },
+    {
+      type: 'assistant/message',
+      seq: seq + 1,
+      time: base + 300,
+      data: { turn, step, message: {} as never, stream: attemptStream(base + 100, base + 300) },
+    },
+    { type: 'tool/call', seq: seq + 2, time: base + 450, data: { turn, step, callId: 'call-1', name: 'bash', arguments: '{}' } },
+    { type: 'step/end', seq: seq + 3, time: base + 700, data: { turn, step } },
   ] as SessionEvent[]
 }
 
@@ -18,7 +34,7 @@ describe('StepTimingTracker', () => {
     const tracker = new StepTimingTracker()
     const events = stepEvents(1, 1, 1_000, 0)
     expect(tracker.totalsAt(events, { turn: 1, step: 1 }, 2_000)).toEqual({
-      ttft: 100, // step/start -> first chunk
+      ttft: 100, // step/start -> first streamed chunk
       thinking: 200, // reasoning block-start -> text delta
       responding: 150, // text delta -> tool call
       tools: 250, // tool call -> step/end
@@ -57,7 +73,17 @@ describe('StepTimingTracker', () => {
     const events = [
       { type: 'step/start', seq: 0, time: 1_000, data: { turn: 1, step: 1 } },
       { type: 'step/start', seq: 1, time: 1_100, data: { turn: 1, step: 2 } },
-      { type: 'assistant/chunk', seq: 2, time: 1_200, data: { turn: 1, step: 2, chunk: { type: 'text-delta', index: 0, text: 'x' } } },
+      {
+        type: 'assistant/message',
+        seq: 2,
+        time: 1_200,
+        data: {
+          turn: 1,
+          step: 2,
+          message: {} as never,
+          stream: [{ type: 'text-chunks', time0: 1_200, index: 0, dt: [0], texts: ['x'] }],
+        },
+      },
       { type: 'step/end', seq: 3, time: 1_500, data: { turn: 1, step: 2 } },
       { type: 'step/end', seq: 4, time: 1_600, data: { turn: 1, step: 1 } },
     ] as SessionEvent[]
@@ -78,10 +104,20 @@ describe('StepTimingTracker', () => {
     const tracker = new StepTimingTracker()
     const events = [
       ...stepEvents(1, 1, 1_000, 0),
-      // A stray duplicate start and a late chunk reuse the coordinates; the
-      // closed step's totals stay pinned.
+      // A stray duplicate start and a late settled attempt reuse the
+      // coordinates; the closed step's totals stay pinned.
       { type: 'step/start', seq: 5, time: 9_000, data: { turn: 1, step: 1 } },
-      { type: 'assistant/chunk', seq: 6, time: 9_100, data: { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'late' } } },
+      {
+        type: 'assistant/message',
+        seq: 6,
+        time: 9_100,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {} as never,
+          stream: [{ type: 'text-chunks', time0: 9_100, index: 0, dt: [0], texts: ['late'] }],
+        },
+      },
     ] as SessionEvent[]
     expect(tracker.totalsAt(events, { turn: 1, step: 1 }, 10_000)).toEqual({
       ttft: 100, thinking: 200, responding: 150, tools: 250,

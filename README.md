@@ -1,4 +1,4 @@
-﻿# dsh-tui
+# dsh-tui
 
 **Languages:** English · [简体中文（中文文档）](README.zh.md)
 
@@ -28,7 +28,7 @@ The TUI surfaces the whole session: transcript, tool cards, reasoning blocks, an
 
 ## Install & use
 
-The package ships a built `lib/` and a `cordis.patch.yml` bundle overlay.
+The package ships a `cordis.patch.yml` bundle overlay and builds its `lib/` bundles on pack.
 
 ### As a dsh profile bundle (recommended)
 
@@ -106,16 +106,50 @@ The `ui-tui` row accepts the fields below; defaults apply when a field is omitte
       inputPrompt: '${symbol} ${indicator}'
 ```
 
+| Field | Default | Meaning |
+|---|---|---|
+| `title` | `'DeepSeek Harness'` | Terminal window title while the UI is mounted |
+| `showReasoning` | `true` | Render model reasoning blocks |
+| `maxToolOutputLines` | `6` | Body lines kept in a collapsed tool card |
+| `maxDiffEditLength` | `1000` | Lines explored while deriving an exact line diff |
+| `maxQuestionOptions` | `8` | Options visible at once in a question panel |
+| `maxModelOptions` | `8` | Models visible at once in the model selector |
+| `maxResumeOptions` | `8` | Sessions visible at once in the resume picker |
+| `resumeScanConcurrency` | `4` | Concurrent cold projection reads per resume scan |
+| `questionDialogWidth` | `200` | Question panel width in columns, clamped to the terminal |
+| `questionDialogMaxHeight` | `20` | Question panel maximum height in rows |
+| `modelDialogWidth` | `76` | Model selector width in columns |
+| `modelDialogMaxHeight` | `20` | Model selector maximum height in rows |
+| `detailsDialogWidth` | `72` | Transcript details selector width in columns |
+| `fileSearchMaxResults` | `20` | Ranked candidates shown for one `@` query |
+| `fileSearchMaxEntries` | `10000` | Paths retained in one `@` workspace index |
+| `fileSearchExcludedDirectories` | `['.git', 'node_modules']` | Directory basenames skipped during `@` traversal |
+| `showHardwareCursor` | `false` | Draw the hardware cursor at the editor IME mark |
+| `welcome` | unset | Banner subtitle; absent leaves the banner without one |
+| `sessionId` | `'main'` | Shared agent/session identity this terminal drives |
+| `initialSkill` | unset | Skill auto-invoked as the session's first user turn |
+| `theme.color` | `true` | Master color switch; `false` renders plain text |
+| `theme.vscode` | `true` | VSCode Dark+–inspired 24-bit palette |
+| `theme.truecolor` | auto-detected | 24-bit output; unset detects from `COLORTERM` |
+| `theme.leftPrompt` | `'${cwd}${git/worktree}${model}${token_meter/cache_hit_rate}${context}'` | Template above the editor, left-aligned |
+| `theme.rightPrompt` | `'${queued}'` | Template above the editor, right-aligned |
+| `theme.inputPrompt` | `'${symbol} ${indicator}'` | Editor first-line prefix template |
+| `theme.inputPlaceholder` | `'press enter to steer and esc to cancel'` | Placeholder in an empty editor while running |
+
 ## Build from source
 
-Build with pnpm; the bundles land in `lib/`.
+Requires Node.js ≥ 22 and pnpm 11. `lib/` is a build artifact and is not committed; packing rebuilds it through the `prepack` script.
 
 ```bash
 pnpm install          # installs deps and the peer packages for typecheck
+pnpm run typecheck    # tsc -b --noEmit
 pnpm run build        # tsc (lib/types) + tsdown (lib/*.js)
+pnpm test             # vitest run
 ```
 
-The `pnpm-workspace.yaml` pins the `@deepseek-ai/dsh-*` peer packages to the exact `0.1.2-rc.1` versions — the registry only publishes prereleases, which a bare `>=0.0.1` range cannot match.
+The `pnpm-workspace.yaml` overrides pin the `@deepseek-ai/dsh-*` peer packages to `0.2.3-alpha.3`, the baseline the typecheck runs against. The registry publishes these packages as prereleases, which a range without a prerelease comparator cannot match, so the workspace pins exactly what the build validates.
+
+`.npmrc` sets `shamefully-hoist=true`: tsdown's ESM entry points resolve their dependencies through npm-style flat paths, and pnpm's isolated linker does not expose them there.
 
 ## Repository layout
 
@@ -123,16 +157,16 @@ Each top-level entry keeps one kind of truth.
 
 ```
 src/                     migrated source (current DeepSeek Harness APIs)
-lib/                     built bundles (included for drop-in use)
+lib/                     build output (generated; not committed)
 cordis.patch.yml         dsh bundle patch (profile layer)
 legacy-launcher/         the upstream launcher glue (reference only, not built)
-tests-pre-migration/     upstream test suite archive, not yet migrated (not built)
+tests/                   vitest suites: unit, component, and snapshot (run directly against `src/`)
 .agents/skills/           project-scoped skills for dsh sessions working in this repo
 ```
 
 ## Project skills
 
-Ten project-scoped skills live under `dsh-tui/.agents/skills/`, adapted from the deepseek-harness repository's own skill set (master @ `cd5ef81481`, 2026) — repo-local, not shipped in the npm package.
+Eleven project-scoped skills live under `.agents/skills/`, adapted from the deepseek-harness repository's own skill set (master @ `cd5ef81481`, 2026) — repo-local, not shipped in the npm package.
 
 A dsh session whose working directory is inside this repository auto-discovers them (project `agents/skills` root) and loads one when the task matches its description; they stay invisible in other projects.
 
@@ -162,10 +196,9 @@ The upstream `packages/ui/tui` predates several DeepSeek Harness API changes; th
 - `@earendil-works/pi-tui` upstream patch surfaced as the `frame`/`prompt` editor options and `setPrompt` (restored in the migrated `HintEditor`)
 - official DeepSeek whale startup banner (rasterized from the official 24×24 icon), VSCode-inspired theme, transcript separators
 - dsh baseline lifted through 0.1.2-rc.1: user-questions answerers compose on the `user-questions/request` waterfall, session reads use `snapshotEvents()`/`deriveEventMessage`, title cold reads stay in the query engine, and todo types come from `dsh-tool-todo`/`dsh-util-values`
+- dsh baseline lifted to 0.2.3-alpha.3: streaming chunks arrive on the process-local `agent/assistant-stream` event (the durable `assistant/message` embeds the timed stream, so timing replays `expandAssistantStream()`); `ModelSelectionRef` became the agent-owned `Model` (`agent.model.current()`/`select()`); `SessionPersistence.locate()` became `stat().location`; `AgentRegistry.roots()` became `list()`; `ctx.root` became `ctx[Context.root]`; the `dsh-invariants` companion was dropped (the service no longer ships); schemastery moved to the DSH-scoped `@deepseek-ai/schemastery`
 
 ## License
 
 BSD-3-Clause — see [LICENSE](LICENSE). The original source is derived from the public DeepSeek Harness commit history; this repository is an independent re-packaging and carries no official status.
-
-
 

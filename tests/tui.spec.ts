@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { CombinedAutocompleteProvider, visibleWidth, type Terminal } from '@earendil-works/pi-tui'
 import AgentRegistry, {
   agentEvents, assembleContextFor, InboxItemId, type Agent, type InboxItem,
@@ -6650,7 +6651,7 @@ describe('application exit', () => {
     const rootDispose = vi.fn(() => Promise.resolve())
     const childDispose = vi.fn(() => Promise.resolve())
     const ctx = {
-      root: { fiber: { dispose: rootDispose } },
+      [Context.root]: { fiber: { dispose: rootDispose } },
       fiber: { dispose: childDispose },
     } as unknown as Context
     const exit = vi.fn()
@@ -6668,7 +6669,7 @@ describe('application exit', () => {
       let settle!: () => void
       const disposal = new Promise<void>((resolve) => { settle = resolve })
       const ctx = {
-        root: { fiber: { dispose: () => disposal } },
+        [Context.root]: { fiber: { dispose: () => disposal } },
       } as unknown as Context
       const exit = vi.fn()
       disposeRootAndExit(ctx, 9, exit)
@@ -6688,7 +6689,7 @@ describe('application exit', () => {
 
   it('exits after a rejected root disposal without an unhandled rejection', async () => {
     const ctx = {
-      root: { fiber: { dispose: () => Promise.reject(new Error('cleanup failed')) } },
+      [Context.root]: { fiber: { dispose: () => Promise.reject(new Error('cleanup failed')) } },
     } as unknown as Context
     const exit = vi.fn()
     disposeRootAndExit(ctx, 5, exit)
@@ -6702,6 +6703,7 @@ describe('terminal mounting', () => {
   it('starts immediately when the configured agent already exists', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6709,8 +6711,8 @@ describe('terminal mounting', () => {
     await ctx.plugin(TuiPromptService)
     ctx.provide('tools', { get: () => undefined } as never)
     const session = ctx.sessions.create(SessionId('main'))
-    ctx.agents.register({
-      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx,
+    await ctx.agents.register({
+      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx, model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })
     const terminal = new FakeTerminal()
@@ -6727,6 +6729,7 @@ describe('terminal mounting', () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
     provideLlmCatalog(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6734,8 +6737,8 @@ describe('terminal mounting', () => {
     await ctx.plugin(TuiPromptService)
     ctx.provide('tools', { get: () => undefined } as never)
     const session = ctx.sessions.create(SessionId('main'))
-    ctx.agents.register({
-      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx,
+    await ctx.agents.register({
+      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx, model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })
     const terminal = new FakeTerminal()
@@ -6758,6 +6761,7 @@ describe('terminal mounting', () => {
   it('waits for its configured agent before starting the TUI', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6769,18 +6773,18 @@ describe('terminal mounting', () => {
     expect(terminal.started).toBe(0)
 
     const otherSession = ctx.sessions.create(SessionId('other-session'))
-    ctx.agents.register({
-      id: otherSession.id, options: {}, session: otherSession, status: 'idle', acceptsNextStep: false, ctx,
+    await ctx.agents.register({
+      id: otherSession.id, options: {}, session: otherSession, status: 'idle', acceptsNextStep: false, ctx, model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })
     expect(terminal.started).toBe(0)
 
     const session = ctx.sessions.create(SessionId('late-session'))
     const agent = {
-      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx,
+      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx, model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     } as Agent
-    ctx.agents.register(agent)
+    await ctx.agents.register(agent)
     await tick()
     expect(terminal.started).toBe(1)
     await ctx.fiber.dispose()
@@ -6789,6 +6793,7 @@ describe('terminal mounting', () => {
   it('prints a matching live startup failure and exits instead of waiting forever', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6807,8 +6812,8 @@ describe('terminal mounting', () => {
     expect(exit).toHaveBeenCalledWith(1)
 
     const session = ctx.sessions.create(SessionId('main-session'))
-    ctx.agents.register({
-      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx,
+    await ctx.agents.register({
+      id: session.id, options: {}, session, status: 'idle', acceptsNextStep: false, ctx, model: { current: () => undefined, select: () => {} },
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })
     await tick()
@@ -6819,6 +6824,7 @@ describe('terminal mounting', () => {
   it('renders an uncoercible startup failure without escaping the display boundary', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6842,6 +6848,7 @@ describe('terminal mounting', () => {
   it('rolls back providers, listeners, and terminal state when startup fails', async () => {
     const ctx = new Context()
     provideTokenMeter(ctx)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStore)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(CommandService)
@@ -6851,7 +6858,7 @@ describe('terminal mounting', () => {
     const session = ctx.sessions.create(SessionId('failed-start-session'))
     session.append('turn/start', { turn: 1, trigger: { kind: 'message', source: { kind: 'user' } } })
     session.append('step/start', { turn: 1, step: 1 })
-    ctx.agents.register({
+    await ctx.agents.register({
       id: session.id, options: {}, session, status: 'running', acceptsNextStep: true, ctx,
       followup: () => {}, steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }), inject: () => {}, send: () => {}, updateInbox: () => 'not-found', reserveTurnAdmission: () => undefined, cancel() {}, whenIdle: () => Promise.resolve(),
     })

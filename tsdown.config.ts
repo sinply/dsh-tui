@@ -1,8 +1,8 @@
 import { defineConfig } from 'tsdown'
 
-/** Build the package root plus its invariant and prompt companions. */
+/** Build the package root plus its prompt companion. */
 export default defineConfig({
-  entry: ['lib/types/index.js', 'lib/types/invariant.js', 'lib/types/prompt.js'],
+  entry: ['lib/types/index.js', 'lib/types/prompt.js'],
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',

@@ -6,6 +6,7 @@ import AgentRegistry, {
   type AgentCancelCause,
   type AgentOptions,
   type AgentStatus,
+  type ModelSelection,
   type SendOptions,
 } from '@deepseek-ai/dsh-agent'
 import type {
@@ -16,6 +17,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import CommandService from '@deepseek-ai/dsh-commands'
 import SessionStore, { SessionId, type Session, type SessionHeader, type UserMessage } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRegistry, { type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
@@ -101,6 +103,9 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
   options: TuiHarnessOptions = {},
 ): Promise<TuiHarness<TerminalType, Exit>> {
   const ctx = new Context()
+  // SessionStore drives its registered projection units through this registry,
+  // so the registry has to be mounted before the store initializes.
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SessionStore)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CommandService)
@@ -158,7 +163,16 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
     const persistence = options.sessionPersistence
     ctx.provide('sessionPersistence', {
       ...persistence,
-      locate: (meta: SessionHeader) => persistence.locate?.(meta),
+      // The 0.2 durability contract observes artifacts through `stat`, whose
+      // snapshot carries the resolved location.
+      stat: async (id: ReturnType<typeof SessionId>) => {
+        if (persistence.locate === undefined) return undefined
+        const header = (await persistence.list()).find(candidate => candidate.id === id)
+        if (header === undefined) return undefined
+        const location = persistence.locate(header)
+        if (location === undefined) return undefined
+        return { header, revision: 0, location } as never
+      },
       create: () => Promise.resolve(),
       append: () => Promise.resolve(),
       load: persistence.load === undefined
@@ -194,10 +208,26 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
   const injected: ContentBlock[][] = []
   const injectedOptions: UserMessage[] = []
   const cancelled: AgentCancelCause[] = []
+  const agentOptions = options.agentOptions ?? { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
+  // The live model handle is the mutable selection the TUI reads and writes;
+  // it starts from the agent's configured route, as AgentModel does.
+  let selected: ModelSelection | undefined = agentOptions.provider === undefined || agentOptions.model === undefined
+    ? undefined
+    : {
+      provider: agentOptions.provider,
+      model: agentOptions.model,
+      ...agentOptions.reasoningEffort === undefined ? {} : { reasoningEffort: agentOptions.reasoningEffort },
+    }
   const agent: FakeAgent = {
     id: sessionId,
-    options: options.agentOptions ?? { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+    options: agentOptions,
     session,
+    model: {
+      current: () => selected,
+      select: (selection: Readonly<ModelSelection>) => {
+        selected = { ...selection }
+      },
+    } as never,
     status: options.status ?? 'idle',
     get acceptsNextStep() {
       return options.acceptsNextStep ?? this.status === 'running'
@@ -245,7 +275,7 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
       return Promise.resolve()
     },
   }
-  ctx.agents.register(agent)
+  await ctx.agents.register(agent)
   const controller = createTuiChat(ctx, Object.assign({
     ...options.omitWelcome === true ? {} : { welcome: 'Coding agent ready.' },
     sessionId,
@@ -295,6 +325,7 @@ export function appendAssistant(
       content,
       source: { kind: 'model', provider: 'mock', model: 'deepseek-v4-flash' },
     }),
+    stream: [],
     ...usage === undefined ? {} : { usage },
   }, { surfaceOp: 'append' })
 }
