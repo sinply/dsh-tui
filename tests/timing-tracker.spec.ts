@@ -81,7 +81,7 @@ describe('StepTimingTracker', () => {
           turn: 1,
           step: 2,
           message: {} as never,
-          stream: [{ type: 'text-chunks', time0: 1_200, index: 0, dt: [0], texts: ['x'] }],
+          stream: [{ type: 'text-chunks', time0: 1_200, index: 0, dt: [], texts: ['x'] }],
         },
       },
       { type: 'step/end', seq: 3, time: 1_500, data: { turn: 1, step: 2 } },
@@ -115,7 +115,7 @@ describe('StepTimingTracker', () => {
           turn: 1,
           step: 1,
           message: {} as never,
-          stream: [{ type: 'text-chunks', time0: 9_100, index: 0, dt: [0], texts: ['late'] }],
+          stream: [{ type: 'text-chunks', time0: 9_100, index: 0, dt: [], texts: ['late'] }],
         },
       },
     ] as SessionEvent[]

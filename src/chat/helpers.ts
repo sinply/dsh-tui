@@ -37,7 +37,11 @@ export class HintEditor extends Editor {
 
   override render(width: number): string[] {
     const lines = super.render(width)
-    if (this.hint === undefined || this.getText() !== '') return lines
+    if (this.getText() !== '') return lines
+    // The prefix must survive an empty hint: an idle editor has no placeholder
+    // but still leads with its prompt (`dsh > `), and dropping it there would
+    // leave the caret alone on the row.
+    if (this.hint === undefined && this.hintPrefix === '') return lines
     const content = lines[0]
     /* v8 ignore next -- Editor always renders one content row. */
     if (content === undefined) return lines
@@ -45,7 +49,7 @@ export class HintEditor extends Editor {
     /* v8 ignore next -- the mounted editor is focused whenever its empty-input hint is rendered. */
     const marker = this.focused ? CURSOR_MARKER : ''
     const available = Math.max(0, width - visibleWidth(padding) - visibleWidth(this.hintPrefix))
-    const placeholder = truncateToWidth(this.hint, available, '')
+    const placeholder = this.hint === undefined ? '' : truncateToWidth(this.hint, available, '')
     const used = visibleWidth(padding) + visibleWidth(this.hintPrefix) + visibleWidth(placeholder)
     lines[0] = `${padding}${this.hintPrefix}${marker}${placeholder}${' '.repeat(Math.max(0, width - used))}`
     return lines

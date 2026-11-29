@@ -205,6 +205,7 @@ describe('TUI config', () => {
       theme: {
         color: true,
         truecolor: false,
+        vscode: true,
         leftPrompt: '${cwd}${git/worktree}${model}${token_meter/cache_hit_rate}${context}',
         rightPrompt: '${queued}',
         inputPrompt: '${symbol} ${indicator}',
@@ -251,6 +252,7 @@ describe('TUI config', () => {
       theme: {
         color: false,
         truecolor: true,
+        vscode: true,
         leftPrompt: '${cwd}${git/worktree}${model}${token_meter/cache_hit_rate}${context}',
         rightPrompt: '${queued}',
         inputPrompt: '${symbol} ${indicator}',
@@ -1638,7 +1640,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
 
     expect(result.terminal.started).toBe(1)
     expect(result.terminal.title).toBe('DeepSeek Harness')
-    expect(result.terminal.output).toContain('DEEPSEEK')
+    expect(result.terminal.output).toContain('DeepSeek Harness')
     expect(result.terminal.output).toContain('Coding agent ready.')
     expect(result.terminal.output).toContain('restored prompt')
     expect(result.terminal.output).toContain('restored thought')
@@ -1705,61 +1707,17 @@ describe('pi-tui chat lifecycle and transcript', () => {
     result.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
     result.session.append('turn/start', { turn: 3, trigger: { kind: 'message', source: { kind: 'user' } } })
     result.session.append('step/start', { turn: 3, step: 1 })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-start', index: 0, blockType: 'reasoning' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'reasoning-delta', index: 0, text: 'live thought' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'reasoning-delta', index: 9, text: 'unannounced thought' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'live thought complete' } },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-start', index: 1, blockType: 'text' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'text-delta', index: 1, text: 'live answer' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-end', index: 1, block: { type: 'text', text: 'live answer done' } },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-start', index: 2, blockType: 'tool-call' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'block-end', index: 2, block: { type: 'tool-call', id: 'stream-tool' as never, name: 'tool', arguments: '{}' } },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'tool-call-delta', index: 2, id: 'stream-tool' as never, argumentsDelta: '{}' },
-    })
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'usage', usage: { inputTokens: 1, outputTokens: 2 } },
-    })
+    result.agent.emitChunk({ type: 'block-start', index: 0, blockType: 'reasoning' })
+    result.agent.emitChunk({ type: 'reasoning-delta', index: 0, text: 'live thought' })
+    result.agent.emitChunk({ type: 'reasoning-delta', index: 9, text: 'unannounced thought' })
+    result.agent.emitChunk({ type: 'block-end', index: 0, block: { type: 'reasoning', text: 'live thought complete' } })
+    result.agent.emitChunk({ type: 'block-start', index: 1, blockType: 'text' })
+    result.agent.emitChunk({ type: 'text-delta', index: 1, text: 'live answer' })
+    result.agent.emitChunk({ type: 'block-end', index: 1, block: { type: 'text', text: 'live answer done' } })
+    result.agent.emitChunk({ type: 'block-start', index: 2, blockType: 'tool-call' })
+    result.agent.emitChunk({ type: 'block-end', index: 2, block: { type: 'tool-call', id: 'stream-tool' as never, name: 'tool', arguments: '{}' } })
+    result.agent.emitChunk({ type: 'tool-call-delta', index: 2, id: 'stream-tool' as never, argumentsDelta: '{}' })
+    result.agent.emitChunk({ type: 'usage', usage: { inputTokens: 1, outputTokens: 2 } })
     await tick()
     expect(result.terminal.output).toContain('live thought')
     result.terminal.send('\x12')
@@ -1792,11 +1750,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     expect(result.terminal.output).toContain('Turn cancelled')
     expect(result.terminal.progress).toContain(true)
 
-    result.session.append('assistant/chunk', {
-      turn: 3,
-      step: 1,
-      chunk: { type: 'text-delta', index: 0, text: 'cleared stream' },
-    })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'cleared stream' })
     result.terminal.send('/clear')
     result.terminal.send('\r')
     await tick() // the executor logs command/run durably before the handler clears
@@ -1915,11 +1869,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
 
   it('counts failed and recovered request usage once per step', async () => {
     const result = await setup()
-    result.session.append('assistant/chunk', {
-      turn: 1,
-      step: 1,
-      chunk: { type: 'usage', usage: { inputTokens: 10, outputTokens: 2 } },
-    })
+    result.agent.emitChunk({ type: 'usage', usage: { inputTokens: 10, outputTokens: 2 } })
     result.session.append('llm/retry', {
       turn: 1,
       step: 1,
@@ -1931,11 +1881,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
       delayMs: 500,
       failure: { message: 'temporary', code: 'SERVER' },
     })
-    result.session.append('assistant/chunk', {
-      turn: 1,
-      step: 2,
-      chunk: { type: 'usage', usage: { inputTokens: 7, outputTokens: 3 } },
-    })
+    result.agent.emitChunk({ type: 'usage', usage: { inputTokens: 7, outputTokens: 3 } })
     appendAssistant(
       result.session,
       [{ type: 'text', text: 'recovered' }],
@@ -1950,11 +1896,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
 
   it('retracts a failed live stream and renders its durable retry status', async () => {
     const result = await setup()
-    result.session.append('assistant/chunk', {
-      turn: 1,
-      step: 1,
-      chunk: { type: 'text-delta', index: 0, text: 'discarded partial answer' },
-    })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'discarded partial answer' })
     result.session.append('step/end', { turn: 1, step: 1 })
     result.session.append('llm/retry', {
       turn: 1,
@@ -2151,22 +2093,22 @@ describe('pi-tui chat lifecycle and transcript', () => {
     const result = await setup({ status: 'running' })
 
     clock += 1_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } })
+    result.agent.emitChunk({ type: 'block-start', index: 0, blockType: 'reasoning' })
     clock += 2_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 1, text: 'answering' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 1, text: 'answering' })
     clock += 1_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'reasoning-delta', index: 0, text: 'reconsidering' } })
+    result.agent.emitChunk({ type: 'reasoning-delta', index: 0, text: 'reconsidering' })
     clock += 2_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 1, text: 'revised' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 1, text: 'revised' })
     clock += 3_000
     result.session.append('tool/call', { turn: 1, step: 1, callId: 'c1' as never, name: 'bash', arguments: '{}' })
     clock += 4_000
     result.session.append('step/end', { turn: 1, step: 1 })
     result.session.append('step/start', { turn: 1, step: 2 })
     clock += 1_000
-    result.session.append('assistant/chunk', { turn: 1, step: 2, chunk: { type: 'usage', usage: { inputTokens: 1, outputTokens: 1 } } })
+    result.agent.emitChunk({ type: 'usage', usage: { inputTokens: 1, outputTokens: 1 } })
     clock += 2_000
-    result.session.append('assistant/chunk', { turn: 1, step: 2, chunk: { type: 'text-delta', index: 0, text: 'done' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'done' })
     clock += 3_000
     result.terminal.output = ''
     result.session.append('step/end', { turn: 1, step: 2 })
@@ -2244,7 +2186,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
       result.session.append('step/start', { turn: 2, step: 1 })
       clock += 1_000
       result.terminal.output = ''
-      result.session.append('assistant/chunk', { turn: 2, step: 1, chunk: { type: 'text-delta', index: 0, text: 'next' } })
+      result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'next' })
       await tick()
       expect(result.terminal.output).toContain('Model wait 1.0s')
       expect(result.terminal.output).not.toContain('Model wait 3.0s')
@@ -2273,8 +2215,8 @@ describe('pi-tui chat lifecycle and transcript', () => {
     // (color is off in this harness, so output carries no ANSI to strip).
     // Each phase swaps only the glyph character in the same slot at equal width.
     const phaseGlyph: [() => void, string][] = [
-      [() => result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'reasoning-delta', index: 0, text: 'weighing' } }), 'dsh ✻ '],
-      [() => result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 1, text: 'answer' } }), 'dsh ● '],
+      [() => result.agent.emitChunk({ type: 'reasoning-delta', index: 0, text: 'weighing' }), 'dsh ✻ '],
+      [() => result.agent.emitChunk({ type: 'text-delta', index: 1, text: 'answer' }), 'dsh ● '],
       [() => result.session.append('tool/call', { turn: 1, step: 1, callId: 'c1' as never, name: 'bash', arguments: '{}' }), 'dsh ⚙ '],
     ]
     let runningWidth: number | undefined
@@ -2505,7 +2447,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
       clock = t
       chunkIndex += 1
       result.terminal.output = ''
-      result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: chunkIndex, text: '.' } })
+      result.agent.emitChunk({ type: 'text-delta', index: chunkIndex, text: '.' })
       await tick()
       return result.terminal.output
     }
@@ -2535,7 +2477,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     let clock = 0
     const result = await setup({ status: 'running', config: { theme: { color: true, truecolor: true } }, now: () => clock })
     clock = 1_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: '.' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: '.' })
     await tick()
 
     // End the turn: the last glyph fades out over 300 ms rather than vanishing.
@@ -2571,7 +2513,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     const frameAt = async (t: number): Promise<string> => {
       clock = t
       result.terminal.output = ''
-      result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: '.' } })
+      result.agent.emitChunk({ type: 'text-delta', index: 0, text: '.' })
       await tick()
       return result.terminal.output
     }
@@ -2672,7 +2614,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     const result = await setup({ status: 'running' })
     clock += 95_000
     result.terminal.output = ''
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'hi' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'hi' })
     await tick()
     expect(result.terminal.output).toContain('Model wait 1m35.0s')
     nowSpy.mockRestore()
@@ -2717,7 +2659,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
     const result = await setup({ status: 'running' })
     clock += 1_000
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'answering' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'answering' })
     clock += 4_000
     result.terminal.output = ''
     result.terminal.send('\x1b[?997;2n')
@@ -5795,10 +5737,10 @@ describe('tool cards and surface replay', () => {
     result.terminal.send('\x0f')
     result.terminal.send('\x0f')
     await tick()
-    result.session.append('assistant/chunk', { turn: 1, step: 1, chunk: { type: 'text-delta', index: 0, text: 'live first' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'live first' })
     result.session.append('step/end', { turn: 1, step: 1 })
     result.session.append('step/start', { turn: 1, step: 2 })
-    result.session.append('assistant/chunk', { turn: 1, step: 2, chunk: { type: 'text-delta', index: 0, text: 'live second' } })
+    result.agent.emitChunk({ type: 'text-delta', index: 0, text: 'live second' })
     await tick()
     result.terminal.send('\x0c')
     await tick()

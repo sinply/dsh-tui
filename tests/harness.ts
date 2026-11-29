@@ -14,6 +14,7 @@ import type {
   LlmModelInfo,
   LlmProviderInfo,
   LlmResolvedModelInfo,
+  StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import CommandService from '@deepseek-ai/dsh-commands'
 import SessionStore, { SessionId, type Session, type SessionHeader, type UserMessage } from '@deepseek-ai/dsh-session'
@@ -163,6 +164,10 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
     const persistence = options.sessionPersistence
     ctx.provide('sessionPersistence', {
       ...persistence,
+      // 0.2 lists snapshots (`{ header, revision, … }`), not bare headers: the
+      // query engine's corpus reads `snapshot.header` for every listed row.
+      list: async () =>
+        (await persistence.list()).map(header => ({ header, revision: 0 }) as never),
       // The 0.2 durability contract observes artifacts through `stat`, whose
       // snapshot carries the resolved location.
       stat: async (id: ReturnType<typeof SessionId>) => {
@@ -274,6 +279,22 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
     whenIdle() {
       return Promise.resolve()
     },
+  }
+  // Live assistant chunks are a process-local publication now; the durable log
+  // only carries the settled message. Tests drive streaming through this.
+  let streamIndex = 0
+  ;(agent as unknown as { emitChunk(chunk: StreamChunk): void }).emitChunk = (chunk: StreamChunk): void => {
+    ctx.emit('agent/assistant-stream', {
+      agent,
+      frame: {
+        type: 'chunk',
+        attemptId: 'test-attempt' as never,
+        revision: 1,
+        index: streamIndex++,
+        time: Date.now(),
+        chunk,
+      },
+    })
   }
   await ctx.agents.register(agent)
   const controller = createTuiChat(ctx, Object.assign({
