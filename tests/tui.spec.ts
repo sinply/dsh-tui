@@ -1673,14 +1673,14 @@ describe('pi-tui chat lifecycle and transcript', () => {
         content: [{ type: 'text', text: 'steering note' }],
         source: { kind: 'user' },
       }),
-    }, { surfaceOp: 'append' })
+    })
     result.session.append('steering/message', {
       turn: 2,
       message: createUserMessage({
         content: [{ type: 'text', text: '' }],
         source: { kind: 'user' },
       }),
-    }, { surfaceOp: 'append' })
+    })
     result.session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'user context' }], source: { kind: 'user' },
     }), { surfaceOp: 'append' })
@@ -1977,7 +1977,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
           content: [{ type: 'text', text }],
           source: { kind: 'user' },
         }),
-      }, { surfaceOp: 'append' })
+      })
     }
 
     // A steering queue for a different agent never touches this status line.
@@ -2030,7 +2030,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
         content: [{ type: 'text', text: 'continue: goal not reached' }],
         source: { kind: 'plugin', plugin: 'hooks' },
       }),
-    }, { surfaceOp: 'append' })
+    })
     await tick()
     expect(result.terminal.output).toContain('1 queued')
     result.terminal.output = ''
@@ -2579,7 +2579,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
         content: [{ type: 'text', text: 'early' }],
         source,
       }),
-    }, { surfaceOp: 'append' })
+    })
     await tick()
     expect(result.terminal.output).not.toContain('queued')
     await dispose(result)
@@ -3680,7 +3680,7 @@ describe('pi-tui chat lifecycle and transcript', () => {
         content: [{ type: 'text', text: 'visible steering prompt' }],
         source: { kind: 'user' },
       }),
-    }, { surfaceOp: 'append' })
+    })
     await tick()
     expect(result.terminal.output).toContain('visible steering prompt')
     expect(result.terminal.output).toContain('Referenced sessions · Steering source (steering-source)')

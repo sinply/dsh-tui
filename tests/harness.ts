@@ -179,13 +179,28 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
         return { header, revision: 0, location } as never
       },
       create: () => Promise.resolve(),
-      append: () => Promise.resolve(),
-      load: persistence.load === undefined
-        ? (id: ReturnType<typeof SessionId>) => Promise.reject(new Error(`session "${id}" not found`))
-        : (id: ReturnType<typeof SessionId>) => persistence.load!(id),
-      inspect: persistence.load === undefined
-        ? (id: ReturnType<typeof SessionId>) => Promise.reject(new Error(`session "${id}" not found`))
-        : (id: ReturnType<typeof SessionId>) => persistence.load!(id),
+      flush: () => Promise.resolve(),
+      // 0.2 exposes the log through a per-session handle (`open`), not the old
+      // `load`/`inspect` pair; the query engine reads titles and preflights
+      // resume candidates through it.
+      open: async (id: ReturnType<typeof SessionId>, access: 'read' | 'write') => {
+        if (persistence.load === undefined) throw new Error(`session "${id}" not found`)
+        const { meta, events } = await persistence.load(id)
+        return {
+          id,
+          header: meta,
+          inheritedEventCount: 0,
+          access,
+          read: async (offset = 0, length?: number) => ({
+            eventState: 'detached',
+            events: events.slice(offset, length === undefined ? undefined : offset + length),
+          }),
+          append: async () => {},
+          flush: async () => {},
+          close: async () => {},
+          [Symbol.asyncDispose]: async () => {},
+        } as never
+      },
     } as never)
   }
   if (options.mountSessionQuery !== false && ctx.get('sessionQuery') === undefined) {
