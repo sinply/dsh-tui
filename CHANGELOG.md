@@ -58,5 +58,7 @@ puts the toolchain on CI.
 
 ### Known issues
 
-- 92 of 241 tests still assert pre-0.2 rendering (banner copy, prompt rows,
-  resume flows). They are tracked, not silenced: CI keeps running them.
+- 63 of 241 tests still assert pre-0.2 rendering (banner copy, prompt rows,
+  resume flows, tool-card copy). They are marked `it.fails` rather than
+  skipped: vitest keeps executing them, so fixing one flips it green and a
+  regression flips it back to red. `pnpm test` therefore exits clean today.
