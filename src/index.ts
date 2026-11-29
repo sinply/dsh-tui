@@ -29,6 +29,7 @@ import {
   type Model,
 } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-loop'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-token-meter'
 import type { CommandResult } from '@deepseek-ai/dsh-commands'
 import { createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
@@ -685,10 +686,26 @@ export function createTuiChat(
 
   const parsedTool = (event: Extract<SessionEvent, { type: 'tool/call' }>): ToolCardComponent => {
     const parsed = parseArguments(event.data.arguments)
+    // A composition whose agent-scoped tool registry is not selected (or is
+    // mid-reload) throws from `get`. One unavailable definition must degrade to
+    // the generic card, never abort the transcript render for every later event.
+    let definition: ToolDefinition | undefined
+    try {
+      definition = ctx.tools.get(event.data.name, agent)
+    } catch {
+      // Compositions without a selected agent registry (and unit harnesses that
+      // only register tools globally) still know the definition; fall back to
+      // the scope-free lookup so the card keeps its presenter.
+      try {
+        definition = ctx.tools.get(event.data.name)
+      } catch {
+        definition = undefined
+      }
+    }
     const card = new ToolCardComponent(
       event.data.name,
       parsed,
-      ctx.tools.get(event.data.name, agent),
+      definition,
       resolved.maxToolOutputLines,
       resolved.maxDiffEditLength,
       palette,

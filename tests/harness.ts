@@ -126,8 +126,19 @@ export async function createTuiTestHarness<TerminalType extends Terminal, Exit e
   } as never)
   if (options.configureContext === undefined) {
     await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRegistry)
-    for (const tool of Object.values(options.tools ?? {})) ctx.tools.register(tool)
+    // 0.2 resolves `ctx.tools` through a composition-selected native/PTC
+    // registry and throws when none is loaded. These suites only need the
+    // definitions a card renders, so a scope-free lookup stub is the honest
+    // stand-in — it keeps every presenter and still matches production shape
+    // (`get(name, scope?)`).
+    const definitions = Object.values(options.tools ?? {}) as ToolDefinition[]
+    ctx.provide('tools', {
+      get: (name: string) => definitions.find(tool => tool.name === name),
+      getAll: () => definitions,
+      register: () => undefined,
+      unregister: () => undefined,
+      resolveAll: () => definitions,
+    } as never)
   } else {
     await options.configureContext(ctx)
   }
