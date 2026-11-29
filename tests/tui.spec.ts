@@ -5505,6 +5505,7 @@ describe('tool cards and surface replay', () => {
           ...{ provider: 'mock', model: 'deepseek-v4-flash' },
         },
       }),
+      stream: [],
     }, { surfaceOp: 'append' })
     result.session.append('tool/call', {
       turn: 1, step: 1, callId: 'old-call' as never, name: 'bash', arguments: '{}',
@@ -5551,7 +5552,8 @@ describe('tool cards and surface replay', () => {
           ...{ provider: 'mock', model: 'deepseek-v4-flash' },
         },
       }),
-    }, { surfaceOp: { op: 'replace', startSeq: checkpoint.seq, endSeq: checkpoint.seq }, sourceEventSeqs: [checkpoint.seq] })
+      stream: [],
+    }, { surfaceOp: { op: 'replace', startSeq: checkpoint.seq, endSeq: checkpoint.seq } })
     // Only a checkpoint carrying the compaction seam's source marks a boundary:
     // another plugin replacing a node is model-only.
     result.session.append('user/message', createUserMessage({
@@ -5608,6 +5610,7 @@ describe('tool cards and surface replay', () => {
               ...{ provider: 'mock', model: 'deepseek-v4-flash' },
             },
           }),
+          stream: [],
         }, { surfaceOp: 'append' })
         const nodes = [...session.surface.nodes]
         session.append('user/message', createUserMessage({
